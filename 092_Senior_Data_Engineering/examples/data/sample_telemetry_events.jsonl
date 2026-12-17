@@ -1,0 +1,14 @@
+{"event_id":"evt-001","tenant_id":"tenant-alpha","service":"checkout-api","metric":"latency_ms","value":120.5,"status_code":200,"event_time":"2026-12-17T10:00:05Z"}
+{"event_id":"evt-002","tenant_id":"tenant-alpha","service":"checkout-api","metric":"latency_ms","value":145.0,"status_code":200,"event_time":"2026-12-17T10:00:18Z"}
+{"event_id":"evt-002","tenant_id":"tenant-alpha","service":"checkout-api","metric":"latency_ms","value":145.0,"status_code":200,"event_time":"2026-12-17T10:00:18Z"}
+{"event_id":"evt-003","tenant_id":"tenant-beta","service":"search-api","metric":"latency_ms","value":310.2,"status_code":500,"event_time":"2026-12-17T10:00:42Z"}
+{"event_id":"evt-004","tenant_id":"tenant-beta","service":"search-api","metric":"latency_ms","value":-15.0,"status_code":200,"event_time":"2026-12-17T10:00:50Z"}
+{"event_id":"evt-005","tenant_id":"tenant-alpha","service":"payments-api","metric":"latency_ms","value":88.4,"status_code":200,"event_time":"2026-12-17T10:01:03Z"}
+{"event_id":"evt-006","tenant_id":"tenant-gamma","service":"checkout-api","metric":"latency_ms","value":540.0,"status_code":503,"event_time":"2026-12-17T10:01:15Z"}
+{"event_id":"evt-007","tenant_id":"tenant-alpha","service":"checkout-api","metric":"latency_ms","value":99.1,"status_code":200,"event_time":"2026-12-17T10:00:25Z"}
+{"event_id":"evt-008","tenant_id":"","service":"search-api","metric":"latency_ms","value":42.0,"status_code":200,"event_time":"2026-12-17T10:01:28Z"}
+{"event_id":"evt-009","tenant_id":"tenant-gamma","service":"payments-api","metric":"latency_ms","value":76.5,"status_code":200,"event_time":"2026-12-17T10:01:40Z"}
+{"event_id":"evt-010","tenant_id":"tenant-beta","service":"checkout-api","metric":"latency_ms","value":205.8,"status_code":200,"event_time":"2026-12-17T10:02:02Z"}
+{"event_id":"evt-011","tenant_id":"tenant-alpha","service":"checkout-api","metric":"latency_ms","value":132.0,"status_code":200,"event_time":"2026-12-17T10:02:19Z"}
+{broken json line}
+{"event_id":"evt-012","tenant_id":"tenant-beta","service":"payments-api","metric":"latency_ms","value":64.2,"status_code":200,"event_time":"2026-12-17T10:02:35Z"}

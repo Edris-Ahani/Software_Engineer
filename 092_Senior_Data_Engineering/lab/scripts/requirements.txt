@@ -1,0 +1,4 @@
+# Optional dependencies for interacting with the Docker Compose streaming lab.
+# Core examples in ../examples/ require zero external packages.
+confluent-kafka>=2.6.0,<3.0.0
+requests>=2.32.0,<3.0.0
