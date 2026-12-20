@@ -1,0 +1,12 @@
+# Core runtime & test dependencies used by all runnable examples in 094_FastAPI
+fastapi>=0.115.0
+pydantic>=2.10.0
+uvicorn>=0.32.0
+httpx>=0.28.0
+SQLAlchemy>=2.0.36
+PyJWT>=2.10.0
+bcrypt>=4.2.0
+websockets>=14.0
+anyio>=4.8.0
+python-dotenv>=1.0.0
+pytest>=8.3.0
