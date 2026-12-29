@@ -25,12 +25,21 @@ main() {
 
     require_root || return "${RC_FAIL}"
 
-    # 1. Verify SSH listening on expected target port.
+    # 1. Verify SSH listening on expected target port and effective PasswordAuthentication.
     if verify_ssh_port_banner "${NEW_SSH_PORT}"; then
         log_ok "[AUDIT] SSH is live and responding on port ${NEW_SSH_PORT}."
     else
         log_error "[AUDIT] SSH is NOT responding on expected port ${NEW_SSH_PORT}!"
         failures=$((failures + 1))
+    fi
+
+    local effective_pw
+    effective_pw="$(sshd -T 2>/dev/null | awk '/^passwordauthentication / {print $2; exit}' || true)"
+    if [[ "${effective_pw}" == "no" ]]; then
+        log_ok "[AUDIT] SSH PasswordAuthentication is disabled (key-only login enforced)."
+    else
+        log_warn "[AUDIT] SSH PasswordAuthentication is '${effective_pw:-unknown}' (add SSH key and re-run Step 005)."
+        warnings=$((warnings + 1))
     fi
 
     # 2. Verify UFW active.

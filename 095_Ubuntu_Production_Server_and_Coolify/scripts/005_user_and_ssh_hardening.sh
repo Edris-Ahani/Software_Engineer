@@ -47,12 +47,13 @@ install_ssh_key_for_user() {
 main() {
     require_root || return "${RC_FAIL}"
 
-    local hardening_conf="/etc/ssh/sshd_config.d/99-production-hardening.conf"
+    # OpenSSH uses FIRST-MATCH-WINS; `00-` overrides cloud-init files like 50-cloud-init.conf.
+    local hardening_conf="/etc/ssh/sshd_config.d/00-production-hardening.conf"
     local has_warn=0
 
     if [[ "${DRY_RUN}" == "true" ]]; then
         log_info "[DRY-RUN] Would ensure admin user '${ADMIN_USER}' exists with sudo privileges."
-        log_info "[DRY-RUN] Would write ${hardening_conf} (PermitRootLogin prohibit-password, PubkeyAuthentication yes, lockout-guarded PasswordAuthentication)."
+        log_info "[DRY-RUN] Would write ${hardening_conf} (first-match-wins over 50-cloud-init.conf: PermitRootLogin prohibit-password, PubkeyAuthentication yes, lockout-guarded PasswordAuthentication)."
         log_info "[DRY-RUN] Note: SSH port stays on ${CURRENT_SSH_PORT} during install and migrates safely in Step 010."
         set_step_detail "Dry-run SSH hardening planned (user=${ADMIN_USER})"
         return "${RC_PASS}"
@@ -67,7 +68,17 @@ main() {
             log_ok "Created admin user '${ADMIN_USER}'."
         fi
         usermod -aG sudo "${ADMIN_USER}"
-        install_ssh_key_for_user "${ADMIN_USER}" "/home/${ADMIN_USER}" "${ADMIN_SSH_PUBLIC_KEY}"
+        if [[ -n "${ADMIN_SSH_PUBLIC_KEY}" ]]; then
+            install_ssh_key_for_user "${ADMIN_USER}" "/home/${ADMIN_USER}" "${ADMIN_SSH_PUBLIC_KEY}"
+        elif has_valid_authorized_key "/root/.ssh/authorized_keys" && ! has_valid_authorized_key "/home/${ADMIN_USER}/.ssh/authorized_keys"; then
+            # Copy VPS-provisioned root SSH keys to ADMIN_USER so key login works for both users.
+            mkdir -p "/home/${ADMIN_USER}/.ssh"
+            cp /root/.ssh/authorized_keys "/home/${ADMIN_USER}/.ssh/authorized_keys"
+            chmod 700 "/home/${ADMIN_USER}/.ssh"
+            chmod 600 "/home/${ADMIN_USER}/.ssh/authorized_keys"
+            chown -R "${ADMIN_USER}:${ADMIN_USER}" "/home/${ADMIN_USER}/.ssh"
+            log_ok "Copied existing root SSH authorized_keys to admin user '${ADMIN_USER}'."
+        fi
     fi
 
     # Ensure root also receives ADMIN_SSH_PUBLIC_KEY when supplied (useful for direct key access).
@@ -95,6 +106,7 @@ main() {
     cat > "${hardening_conf}" <<EOF
 # ==============================================================================
 # Lightweight Production SSH Hardening (Coolify Compatible)
+# Named 00-* so OpenSSH first-match-wins overrides 50-cloud-init.conf.
 # ==============================================================================
 # Required by Coolify localhost management: root login allowed ONLY via SSH key.
 PermitRootLogin prohibit-password
@@ -113,7 +125,7 @@ ClientAliveInterval 300
 ClientAliveCountMax 2
 EOF
 
-    # Ensure sshd_config includes sshd_config.d (standard on Ubuntu 22.04/24.04).
+    # Ensure sshd_config includes sshd_config.d at the top (first-match-wins).
     if ! grep -Eq '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config; then
         backup_file /etc/ssh/sshd_config
         sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
@@ -125,6 +137,16 @@ EOF
         reload_ssh_safely || true
         set_step_detail "SSH hardening failed validation and was rolled back"
         return "${RC_FAIL}"
+    fi
+
+    # Verify effective OpenSSH PasswordAuthentication value via sshd -T.
+    local effective_pw
+    effective_pw="$(sshd -T 2>/dev/null | awk '/^passwordauthentication / {print $2; exit}' || true)"
+    if [[ "${password_auth}" == "no" && "${effective_pw}" != "no" ]]; then
+        log_warn "Effective sshd PasswordAuthentication is '${effective_pw:-unknown}' (expected 'no'). Check earlier Include lines in /etc/ssh/sshd_config."
+        has_warn=1
+    else
+        log_ok "Effective sshd PasswordAuthentication verified: ${effective_pw:-${password_auth}}"
     fi
 
     if (( has_warn == 1 )); then

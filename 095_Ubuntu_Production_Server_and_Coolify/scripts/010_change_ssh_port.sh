@@ -29,7 +29,7 @@ source "${SCRIPT_DIR}/../lib/common.sh"
 init_logging
 load_config
 
-SSH_PORT_DROPIN="/etc/ssh/sshd_config.d/99-ssh-port.conf"
+SSH_PORT_DROPIN="/etc/ssh/sshd_config.d/00-ssh-port.conf"
 SOCKET_OVERRIDE_DIR="/etc/systemd/system/ssh.socket.d"
 SOCKET_OVERRIDE_FILE="${SOCKET_OVERRIDE_DIR}/override.conf"
 

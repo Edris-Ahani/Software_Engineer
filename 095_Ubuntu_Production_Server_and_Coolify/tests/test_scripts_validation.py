@@ -103,10 +103,12 @@ class TestUbuntuCoolifyScripts(unittest.TestCase):
 
     def test_critical_coolify_and_zero_disconnect_safety_guards(self) -> None:
         ssh_harden = (TOPIC_ROOT / "scripts" / "005_user_and_ssh_hardening.sh").read_text(encoding="utf-8")
+        self.assertIn("00-production-hardening.conf", ssh_harden)
         self.assertIn("PermitRootLogin prohibit-password", ssh_harden)
         self.assertIn("has_valid_authorized_key", ssh_harden)
 
         ssh_port = (TOPIC_ROOT / "scripts" / "010_change_ssh_port.sh").read_text(encoding="utf-8")
+        self.assertIn("00-ssh-port.conf", ssh_port)
         self.assertIn("ListenStream=", ssh_port)
         self.assertIn("verify_ssh_port_banner", ssh_port)
         self.assertIn("rollback_ssh_port_config", ssh_port)

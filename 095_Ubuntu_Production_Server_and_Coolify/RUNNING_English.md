@@ -1,22 +1,50 @@
-# Execution, Operations, and Troubleshooting Guide (`095_Ubuntu_Production_Server_and_Coolify`)
+# Step-by-Step Execution, SSH Key Setup, and Operations Guide (`095_Ubuntu_Production_Server_and_Coolify`)
 
 [Persian](RUNNING_Persian.md) · [Topic Overview](README_English.md) · [Validation Report](VALIDATION_English.md)
 
-This guide explains how to deploy the scripts onto a fresh Ubuntu 22.04 / 24.04 LTS server with zero copy-paste, customize configuration variables, change the SSH port safely without disconnecting, read the final terminal report, and lock down Coolify after connecting your HTTPS domain.
+Follow this guide **in exact order from Step 1 to Step 9** whenever provisioning a fresh Ubuntu 22.04 / 24.04 LTS production server with Coolify, key-only SSH login, and zero-disconnect SSH port migration.
 
 ---
 
-## 1. Prerequisites on the Target Ubuntu Server
+## Step 1: Generate an SSH Key Pair on Your Local Computer (Required for Key-Only Login)
 
-- **Operating System:** Fresh Ubuntu **22.04 LTS** or **24.04 LTS** (64-bit `x86_64` or `aarch64`).
-- **Minimum Hardware (per official Coolify docs):** 2 CPU cores, 2 GB RAM, and at least 10 GB free disk space (30+ GB recommended for production container images and databases).
-- **Access:** Root or sudo SSH access (`ssh root@<SERVER_IP>`). Having your SSH public key already added to `/root/.ssh/authorized_keys` (or setting `ADMIN_SSH_PUBLIC_KEY` in `config/server.env`) is strongly recommended.
+Skip this step only if you already have an `ed25519` SSH key pair you want to reuse.
+
+Run on your **local machine** (Windows PowerShell/CMD, Linux, or macOS):
+
+```bash
+ssh-keygen -t ed25519 -C "prod-coolify-admin"
+```
+
+This creates two files:
+- **Private key (keep strictly secret, never upload):** `~/.ssh/id_ed25519` (Windows: `C:\Users\<USER>\.ssh\id_ed25519`)
+- **Public key (safe to place on the server):** `~/.ssh/id_ed25519.pub`
+
+Display and copy your **public key** (one line starting with `ssh-ed25519 ...`):
+
+```bash
+# Linux / macOS / Git Bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+```bat
+REM Windows Command Prompt (CMD)
+type %USERPROFILE%\.ssh\id_ed25519.pub
+```
 
 ---
 
-## 2. Transferring the Folder to Your Server (No Copy-Paste)
+## Step 2: Check Target Server Prerequisites
 
-### Option A: Copy Directly from Windows/macOS/Linux with `scp`
+- **OS:** Fresh **Ubuntu 22.04 LTS** or **Ubuntu 24.04 LTS** (`x86_64` or `aarch64`).
+- **Minimum Resources (per official Coolify docs):** 2 CPU cores, 2 GB RAM, >=10 GB free disk (30+ GB recommended for production).
+- **Initial Access:** Root or sudo SSH access (`ssh root@<SERVER_IP>`).
+
+---
+
+## Step 3: Transfer This Folder to Your Server (No Copy-Paste)
+
+### Option A: Upload directly with `scp` from your local computer
 
 ```bash
 scp -r 095_Ubuntu_Production_Server_and_Coolify root@<SERVER_IP>:/root/server-setup
@@ -24,113 +52,153 @@ ssh root@<SERVER_IP>
 cd /root/server-setup
 ```
 
-### Option B: Clone Directly on the Server with `git`
+### Option B: Clone directly on the server with `git`
 
 ```bash
 git clone <YOUR_REPO_URL> /root/handbook
 cd /root/handbook/095_Ubuntu_Production_Server_and_Coolify
 ```
 
-*(Note: All `.sh` scripts in this directory are stored with Unix LF line endings so they run immediately on Ubuntu without needing `dos2unix`.)*
+*(All `.sh` and `.env.example` files use Unix LF line endings, so they run immediately on Ubuntu without `dos2unix`.)*
 
 ---
 
-## 3. Configuring `config/server.env`
+## Step 4: Configure `config/server.env` (Including SSH Key & Custom SSH Port)
 
-Create your local config file from the template:
+Create your local config from the template:
 
 ```bash
 cp config/server.env.example config/server.env
 nano config/server.env
 ```
 
-Key variables to review:
+Key settings to verify:
 
 | Variable | Default | Purpose |
 | :--- | :---: | :--- |
-| `ADMIN_USER` | `deploy` | Non-root sudo user to create (also added to `docker` group) |
-| `ADMIN_SSH_PUBLIC_KEY` | `""` | Public SSH key installed for both `ADMIN_USER` and `root` (leave empty if VPS already added it) |
-| `CURRENT_SSH_PORT` | `22` | SSH port currently active before running the setup |
-| `NEW_SSH_PORT` | `2222` | Target SSH port applied **after** Coolify installation without dropping your connection |
-| `SSH_CLOSE_OLD_PORT_IN_UFW` | `false` | `false` keeps old UFW port rule until you verify new SSH login + Coolify localhost sync; `true` deletes old UFW rule right away |
+| `ADMIN_USER` | `deploy` | Non-root sudo user to create (also added to the `docker` group) |
+| `ADMIN_SSH_PUBLIC_KEY` | `""` | Paste the `ssh-ed25519 ...` line from Step 1 here (installed for **both** `deploy` and `root`). If you already added your key in your VPS provider panel, you may leave this empty — Step `005` automatically copies `/root/.ssh/authorized_keys` to `deploy`! |
+| `CURRENT_SSH_PORT` | `22` | Current SSH port before running setup |
+| `NEW_SSH_PORT` | `2222` | Target SSH port applied **after** Coolify installation without disconnecting your active session |
+| `SSH_CLOSE_OLD_PORT_IN_UFW` | `false` | `false` keeps old UFW port rule until you verify new SSH login + Coolify localhost sync; `true` deletes old UFW rule right away (active session stays alive) |
 | `SWAP_SIZE_GB` | `2` | Swap file size in GB (`0` to skip) |
 | `TIMEZONE` | `UTC` | Server timezone (e.g., `UTC`, `Asia/Tehran`, `Europe/Berlin`) |
-| `INSTALL_COOLIFY` | `true` | Set `false` if you only want hardened Ubuntu + Docker without Coolify |
+| `INSTALL_COOLIFY` | `true` | Set `false` for hardened Ubuntu + Docker without Coolify |
 
-> **CLI Override Rule:** Any variable passed directly on the command line **overrides** `config/server.env`. For example:
-> ```bash
-> sudo NEW_SSH_PORT=2422 bash bootstrap.sh
-> # Or using the flag:
-> sudo bash bootstrap.sh --ssh-port 2422
-> ```
+### How Password Login Disabling & Lockout Protection Work
+
+- Step `005` writes `/etc/ssh/sshd_config.d/00-production-hardening.conf` (named `00-` so OpenSSH's **first-match-wins** rule overrides cloud-init files like `50-cloud-init.conf` that often re-enable password auth!).
+- It sets `PubkeyAuthentication yes`, `PermitRootLogin prohibit-password` (required by Coolify's internal `localhost` SSH connection), `PasswordAuthentication no`, and `KbdInteractiveAuthentication no`, then verifies the effective setting via `sshd -T`.
+- **Anti-Lockout Guard:** If NO valid SSH public key exists in `ADMIN_SSH_PUBLIC_KEY`, `/root/.ssh/authorized_keys`, or `/home/$ADMIN_USER/.ssh/authorized_keys`, Step `005` **refuses to disable password login** and reports `WARN` so you cannot lock yourself out. Once you add your key, simply run:
+  ```bash
+  sudo bash bootstrap.sh --only 005
+  ```
 
 ---
 
-## 4. Dry-Run Preview & Full Automated Execution
+## Step 5: Preview Safely (`--dry-run`) and Execute Automatically
 
-### Step 1: Preview safely (`--dry-run`)
+### 5.1 Dry-run preview (makes zero changes)
 
 ```bash
 bash bootstrap.sh --dry-run
 ```
 
-### Step 2: Run the complete automated pipeline
+### 5.2 Full automated execution (one command)
 
 ```bash
 sudo bash bootstrap.sh
 ```
 
-### Useful Orchestrator Options
+Or override `NEW_SSH_PORT` directly from the command line (CLI always overrides `config/server.env`):
 
 ```bash
-# Run only specific steps (e.g., preflight and SSH port migration)
-sudo NEW_SSH_PORT=2422 bash bootstrap.sh --only 010
+sudo NEW_SSH_PORT=2244 bash bootstrap.sh
+# Equivalent flag syntax:
+sudo bash bootstrap.sh --ssh-port 2244
+```
 
-# Skip Swap creation and Coolify installation
+### Useful Orchestrator Flags
+
+```bash
+# Run only specific steps (e.g., SSH hardening or SSH port migration)
+sudo bash bootstrap.sh --only 005
+sudo NEW_SSH_PORT=2244 bash bootstrap.sh --only 010
+
+# Skip specific steps (e.g., Swap and Coolify)
 sudo bash bootstrap.sh --skip 003,009
 
-# Stop immediately on the first failed step instead of continuing and reporting all
+# Stop immediately on first error instead of running remaining steps and reporting all
 sudo bash bootstrap.sh --stop-on-error
 ```
 
 ---
 
-## 5. Understanding the Final Terminal Report
+## Step 6: Read the Final Terminal Execution Report
 
-At the end of `bootstrap.sh`, a full status table is printed in your terminal:
+When `bootstrap.sh` finishes, it prints a full color-coded summary table:
 
-- **`PASS` (Green):** Module completed and passed all checks.
-- **`WARN` (Yellow):** Module succeeded with an important operator action required (for example: no SSH key found so password login was preserved, or reminder to update Coolify's localhost SSH port after Step `010`).
-- **`SKIP` (Gray):** Intentionally skipped (via config, `--skip`, or idempotent check because the component is already installed).
-- **`FAIL` (Red):** Module failed; exact error summary is shown in the `[ACTION REQUIRED — FAILED MODULES]` section and full command output is saved in `/var/log/ubuntu-coolify-setup-<timestamp>.log`.
+- **`PASS` (Green):** Module succeeded and passed verification.
+- **`WARN` (Yellow):** Module succeeded with a required operator check (for example: reminding you to update Coolify's `localhost` SSH port after Step `010`, or alerting that no SSH key was present).
+- **`SKIP` (Gray):** Intentionally skipped (config, `--skip`, or already installed).
+- **`FAIL` (Red):** Module failed; exact cause is listed under `[ACTION REQUIRED — FAILED MODULES]` and full output is preserved in `/var/log/ubuntu-coolify-setup-<timestamp>.log`.
 
 ---
 
-## 6. Post-Install Verification & Coolify SSH Port Sync (CRITICAL)
+## Step 7: Verify Key-Only Login & Reject Password Login (BEFORE Closing Current Terminal!)
 
-Whenever `NEW_SSH_PORT` differs from `CURRENT_SSH_PORT`:
+**Keep your current SSH terminal open!** Open a **second terminal** on your local computer and run both checks:
 
-1. **Keep your current terminal open** (it stays connected even after Step `010` finishes!).
-2. Open a **second terminal** on your local machine and verify login on the new port:
-   ```bash
-   ssh -p 2222 deploy@<SERVER_IP>
-   ```
-3. Open the Coolify dashboard in your browser: `http://<SERVER_IP>:8000` and create your admin account.
-4. Sync Coolify's internal `localhost` SSH port:
-   - Go to **Servers** -> **localhost** -> **General**.
-   - Change **SSH Port** from `22` to `2222` (your `NEW_SSH_PORT`).
-   - Click **Save** and then **Validate Server**.
-5. Once you bind a custom HTTPS domain (e.g., `https://coolify.yourdomain.com`) in Coolify's Settings and confirm it works over port `443`, run the final firewall lockdown:
+### 7.1 Verify SSH key login works on the new port
+
+```bash
+ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@<SERVER_IP>
+```
+
+### 7.2 Verify password login is strictly rejected
+
+```bash
+ssh -o PubkeyAuthentication=no -p 2222 deploy@<SERVER_IP>
+```
+
+Expected output: `Permission denied (publickey).`
+
+### 7.3 Optional: Add a local SSH shortcut (`~/.ssh/config`)
+
+Add this block to `~/.ssh/config` on your local machine so you can connect anytime with `ssh coolify-prod`:
+
+```text
+Host coolify-prod
+    HostName <SERVER_IP>
+    Port 2222
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+---
+
+## Step 8: Complete Coolify Initial Setup & Sync `localhost` SSH Port (CRITICAL)
+
+1. Open `http://<SERVER_IP>:8000` in your browser and create your Coolify admin account.
+2. In Coolify Dashboard, go to **Servers** -> **localhost** -> **General**.
+3. Change **SSH Port** from `22` to `2222` (your `NEW_SSH_PORT`).
+4. Click **Save**, then click **Validate Server** to confirm Coolify communicates with `localhost` over the new port.
+
+---
+
+## Step 9: Post-Domain Firewall Lockdown (After Attaching HTTPS Domain)
+
+1. Point your domain DNS `A` record (e.g., `coolify.yourdomain.com`) to `<SERVER_IP>` and configure it in Coolify **Settings -> Instance's Domain** (`https://coolify.yourdomain.com`).
+2. Confirm Coolify loads cleanly over HTTPS (port `443`).
+3. Run the lockdown script to close direct-IP ports `8000`, `6001`, `6002` AND close old SSH port `22/tcp`:
    ```bash
    sudo bash scripts/012_lockdown_after_domain.sh --close-old-ssh
    ```
-   This closes direct-IP ports `8000`, `6001`, `6002` and removes old SSH port `22/tcp` from UFW, leaving only `<NEW_SSH_PORT>`, `80`, and `443` publicly exposed.
+   Public inbound traffic is now restricted exclusively to `<NEW_SSH_PORT>`, `80`, and `443`.
 
 ---
 
-## 7. Changing the SSH Port Again Later (Standalone)
-
-You can migrate the SSH port at any future time with one command:
+## Changing the SSH Port Again Later (Standalone)
 
 ```bash
 sudo CURRENT_SSH_PORT=2222 NEW_SSH_PORT=2525 bash scripts/010_change_ssh_port.sh
@@ -138,9 +206,9 @@ sudo CURRENT_SSH_PORT=2222 NEW_SSH_PORT=2525 bash scripts/010_change_ssh_port.sh
 
 ---
 
-## 8. Local Validation Tests (Run on Windows/Linux/macOS)
+## Local Pre-Flight Validation Tests (Windows / Linux / macOS)
 
-To verify script syntax, LF line endings, safety guards, and `--dry-run` behavior before uploading to a server:
+Verify syntax (`bash -n`), Unix LF line endings, safety guards, and `--dry-run` orchestration locally before uploading:
 
 ```bat
 cmd /c py -3.12 -m unittest discover -s tests -v

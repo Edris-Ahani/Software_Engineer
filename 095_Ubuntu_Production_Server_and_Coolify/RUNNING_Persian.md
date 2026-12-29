@@ -1,24 +1,52 @@
 <div dir="rtl">
 
-# راهنمای اجرا، عملیات و عیب‌یابی (`095_Ubuntu_Production_Server_and_Coolify`)
+# راهنمای کامل و مرحله‌به‌مرحله اجرا، ساخت SSH Key و عملیات (`095_Ubuntu_Production_Server_and_Coolify`)
 
 [نسخه انگلیسی](RUNNING_English.md) · [معرفی مبحث](README_Persian.md) · [گزارش اعتبارسنجی](VALIDATION_Persian.md)
 
-این راهنما نحوه انتقال بدون کپی و پیست اسکریپت‌ها به سرور خام Ubuntu 22.04 / 24.04 LTS، تنظیم فایل `server.env`، اجرای خودکار، تغییر بدون قطعی پورت SSH، خواندن گزارش نهایی ترمینال و قفل‌گذاری پورت‌ها پس از اتصال دامنه HTTPS در Coolify را توضیح می‌دهد.
+برای راه‌اندازی اصولی یک سرور خام Ubuntu 22.04 / 24.04 LTS همراه با **Coolify**، **غیرفعال‌سازی کامل ورود با پسورد (فقط SSH Key)** و **تغییر بدون قطعی پورت SSH**، دقیقاً مراحل **۱ تا ۹** زیر را به ترتیب انجام دهید.
 
 ---
 
-## ۱. پیش‌نیازهای سرور اوبونتو
+## گام ۱: ساخت کلید SSH روی سیستم شخصی خودتان (الزامی برای لاگین بدون پسورد)
 
-- **سیستم‌عامل:** سرور تمیز **Ubuntu 22.04 LTS** یا **Ubuntu 24.04 LTS** (۶۴ بیتی `x86_64` یا `aarch64`).
-- **حداقل منابع سخت‌افزاری (طبق مستندات رسمی Coolify):** ۲ هسته CPU، ۲ گیگابایت رم و حداقل ۱۰ گیگابایت فضای دیسک آزاد (برای محیط Production حداقل ۳۰ گیگابایت توصیه می‌شود).
-- **دسترسی:** دسترسی SSH با کاربر `root` یا `sudo`. توصیه می‌شود کلید عمومی SSH خود را از قبل روی سرور گذاشته باشید یا در `ADMIN_SSH_PUBLIC_KEY` قرار دهید.
+اگر از قبل کلید `ed25519` دارید که می‌خواهید استفاده کنید، این مرحله را رد کنید.
+
+روی **سیستم شخصی خودتان** (PowerShell / CMD ویندوز، یا Terminal در لینوکس و مک) دستور زیر را بزنید:
+
+```bash
+ssh-keygen -t ed25519 -C "prod-coolify-admin"
+```
+
+این دستور دو فایل می‌سازد:
+- **کلید خصوصی (کاملاً محرمانه — هرگز آپلود نکنید):** `~/.ssh/id_ed25519` (در ویندوز: `C:\Users\<USER>\.ssh\id_ed25519`)
+- **کلید عمومی (برای قرار دادن روی سرور):** `~/.ssh/id_ed25519.pub`
+
+محتوای کلید عمومی را ببینید و کپی کنید (یک خط که با `ssh-ed25519 ...` شروع می‌شود):
+
+```bash
+# Linux / macOS / Git Bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+```bat
+REM Windows Command Prompt (CMD)
+type %USERPROFILE%\.ssh\id_ed25519.pub
+```
 
 ---
 
-## ۲. انتقال پوشه به سرور (بدون کپی و پیست مداوم)
+## گام ۲: بررسی پیش‌نیازهای سرور اوبونتو
 
-### روش اول: ارسال مستقیم پوشه با `scp` از سیستم خودتان
+- **سیستم‌عامل:** سرور تمیز **Ubuntu 22.04 LTS** یا **Ubuntu 24.04 LTS** (`x86_64` یا `aarch64`).
+- **حداقل سخت‌افزار (طبق مستندات رسمی Coolify):** ۲ هسته CPU، ۲ گیگابایت رم و حداقل ۱۰ گیگابایت فضای دیسک آزاد (برای محیط Production حداقل ۳۰ گیگابایت توصیه می‌شود).
+- **دسترسی اولیه:** دسترسی SSH با `root` یا `sudo` (`ssh root@<SERVER_IP>`).
+
+---
+
+## گام ۳: انتقال پوشه به سرور (بدون کپی و پیست کردن اسکریپت‌ها)
+
+### روش الف: ارسال مستقیم پوشه با `scp` از سیستم خودتان
 
 ```bash
 scp -r 095_Ubuntu_Production_Server_and_Coolify root@<SERVER_IP>:/root/server-setup
@@ -26,18 +54,18 @@ ssh root@<SERVER_IP>
 cd /root/server-setup
 ```
 
-### روش دوم: کلون مستقیم روی سرور با `git`
+### روش ب: کلون مستقیم روی سرور با `git`
 
 ```bash
 git clone <YOUR_REPO_URL> /root/handbook
 cd /root/handbook/095_Ubuntu_Production_Server_and_Coolify
 ```
 
-*(نکته: تمام فایل‌های `.sh` این پوشه با فرمت Unix LF ذخیره شده‌اند تا بدون هیچ خطای `\r` مستقیماً روی اوبونتو اجرا شوند.)*
+*(تمام فایل‌های `.sh` و `.env.example` با فرمت Unix LF ذخیره شده‌اند و بدون نیاز به `dos2unix` مستقیم روی اوبونتو اجرا می‌شوند.)*
 
 ---
 
-## ۳. تنظیم فایل `config/server.env`
+## گام ۴: تنظیم فایل `config/server.env` (قرار دادن کلید SSH و پورت جدید)
 
 ابتدا فایل تنظیمات را از روی فایل نمونه بسازید:
 
@@ -46,93 +74,133 @@ cp config/server.env.example config/server.env
 nano config/server.env
 ```
 
-متغیرهای کلیدی:
+مهم‌ترین متغیرهایی که باید بررسی کنید:
 
 | متغیر | مقدار پیش‌فرض | توضیح |
 | :--- | :---: | :--- |
 | `ADMIN_USER` | `deploy` | نام کاربر مدیریتی غیرروت با دسترسی `sudo` و `docker` |
-| `ADMIN_SSH_PUBLIC_KEY` | `""` | کلید عمومی SSH برای نصب روی هر دو کاربر `ADMIN_USER` و `root` (اگر VPS کلید را قبلاً گذاشته، خالی بگذارید) |
-| `CURRENT_SSH_PORT` | `22` | پورت فعلی SSH قبل از شروع نصب |
-| `NEW_SSH_PORT` | `2222` | پورت جدید SSH که **پس از نصب Coolify** بدون قطع شدن ارتباط اعمال می‌شود |
-| `SSH_CLOSE_OLD_PORT_IN_UFW` | `false` | با `false` قانون پورت قدیم در UFW تا زمانی که لاگین جدید و Coolify را تست کنید باز می‌ماند؛ با `true` فوراً حذف می‌شود (بدون قطع شدن نشست فعال فعلی) |
-| `SWAP_SIZE_GB` | `2` | حجم فایل Swap بر حسب گیگابایت (`0` برای صرف‌نظر کردن) |
+| `ADMIN_SSH_PUBLIC_KEY` | `""` | خط `ssh-ed25519 ...` کپی‌شده از گام ۱ را اینجا قرار دهید (به‌صورت خودکار برای **هر دو** کاربر `deploy` و `root` نصب می‌شود). اگر موقع خرید VPS کلید را در پنل هاستینگ اضافه کرده‌اید، می‌توانید خالی بگذارید؛ مرحله `005` کلیدهای `/root/.ssh/authorized_keys` را به‌صورت خودکار برای `deploy` هم کپی می‌کند! |
+| `CURRENT_SSH_PORT` | `22` | پورت فعلی SSH پیش از اجرای نصب |
+| `NEW_SSH_PORT` | `2222` | پورت جدید SSH که **پس از نصب Coolify** بدون قطع شدن ارتباط فعال می‌شود |
+| `SSH_CLOSE_OLD_PORT_IN_UFW` | `false` | با `false` قانون پورت قدیم در UFW تا زمان تست لاگین جدید و هماهنگی Coolify باز می‌ماند؛ با `true` فوراً حذف می‌شود (ارتباط فعال فعلی قطع نمی‌شود) |
+| `SWAP_SIZE_GB` | `2` | حجم Swap به گیگابایت (`0` برای غیرفعال کردن) |
 | `TIMEZONE` | `UTC` | منطقه زمانی سرور (مثلاً `UTC` یا `Asia/Tehran`) |
-| `INSTALL_COOLIFY` | `true` | در صورت `false` فقط امن‌سازی اوبونتو و Docker انجام می‌شود |
+| `INSTALL_COOLIFY` | `true` | اگر فقط امن‌سازی اوبونتو و Docker را می‌خواهید `false` بگذارید |
 
-> **اولویت متغیرهای خط فرمان:** هر متغیری که مستقیم در دستور اجرا بدهید بر `config/server.env` اولویت دارد:
-> ```bash
-> sudo NEW_SSH_PORT=2422 bash bootstrap.sh
-> # Or using the flag:
-> sudo bash bootstrap.sh --ssh-port 2422
-> ```
+### سازوکار غیرفعال‌سازی ورود با پسورد و قفل ایمنی ضد Lockout
+
+- مرحله `005` فایل `/etc/ssh/sshd_config.d/00-production-hardening.conf` را می‌سازد؛ پیشوند `00-` باعث می‌شود طبق قانون **First-Match-Wins** در OpenSSH، این تنظیمات بر فایل‌های ابری مانند `50-cloud-init.conf` (که گاهی `PasswordAuthentication yes` دارند) اولویت داشته باشد!
+- مقادیر `PubkeyAuthentication yes`، `PermitRootLogin prohibit-password` (ضروری برای اتصال داخلی Coolify به `localhost`)، `PasswordAuthentication no` و `KbdInteractiveAuthentication no` اعمال و با دستور واقعی `sshd -T` تایید می‌شوند.
+- **قفل ایمنی ضد قطع دسترسی:** اگر هیچ کلید عمومی معتبری نه در `ADMIN_SSH_PUBLIC_KEY`، نه در `/root/.ssh/authorized_keys` و نه در `/home/$ADMIN_USER/.ssh/authorized_keys` نباشد، اسکریپت **عمداً ورود با پسورد را نمی‌بندد** و هشدار `WARN` ثبت می‌کند تا قفل نشوید. هر زمان کلید را اضافه کردید فقط کافی است بزنید:
+  ```bash
+  sudo bash bootstrap.sh --only 005
+  ```
 
 ---
 
-## ۴. پیش‌نمایش امن (`--dry-run`) و اجرای تمام‌اتوماتیک
+## گام ۵: پیش‌نمایش امن (`--dry-run`) و اجرای خودکار
 
-### گام ۱: پیش‌نمایش بدون اعمال هیچ تغییری
+### ۵.۱ پیش‌نمایش بدون اعمال هیچ تغییر روی سرور
 
 ```bash
 bash bootstrap.sh --dry-run
 ```
 
-### گام ۲: اجرای کامل و خودکار
+### ۵.۲ اجرای کامل و تمام‌اتوماتیک (فقط یک دستور)
 
 ```bash
 sudo bash bootstrap.sh
 ```
 
-### گزینه‌های کاربردی `bootstrap.sh`
+یا تعیین مستقیم پورت جدید SSH در لحظه اجرا (مقدار خط فرمان همیشه بر `config/server.env` اولویت دارد):
 
 ```bash
-# Run only specific steps (e.g., SSH port migration)
-sudo NEW_SSH_PORT=2422 bash bootstrap.sh --only 010
+sudo NEW_SSH_PORT=2244 bash bootstrap.sh
+# Equivalent flag syntax:
+sudo bash bootstrap.sh --ssh-port 2244
+```
 
-# Skip Swap creation and Coolify installation
+### فلگ‌های کاربردی `bootstrap.sh`
+
+```bash
+# Run only specific steps (e.g., SSH hardening or SSH port migration)
+sudo bash bootstrap.sh --only 005
+sudo NEW_SSH_PORT=2244 bash bootstrap.sh --only 010
+
+# Skip specific steps (e.g., Swap and Coolify)
 sudo bash bootstrap.sh --skip 003,009
 
-# Stop immediately on the first failed step
+# Stop immediately on first error instead of continuing and reporting all
 sudo bash bootstrap.sh --stop-on-error
 ```
 
 ---
 
-## ۵. تفسیر گزارش کامل نهایی در ترمینال
+## گام ۶: بررسی گزارش نهایی کامل در ترمینال
 
-در پایان اجرای `bootstrap.sh`، یک جدول رنگی جامع در ترمینال نمایش داده می‌شود:
+در پایان اجرای `bootstrap.sh` یک جدول رنگی جامع چاپ می‌شود:
 
-- **`PASS` (سبز):** مرحله با موفقیت کامل انجام و تایید شده است.
-- **`WARN` (زرد):** مرحله انجام شده اما نیازمند توجه یا یک اقدام تکمیلی از سمت شماست (مثلاً نبود کلید SSH و باز نگه داشتن ورود پسورد برای جلوگیری از قفل شدن، یا یادآوری تغییر پورت SSH سرور `localhost` در پنل Coolify پس از مرحله `010`).
-- **`SKIP` (خاکستری):** مرحله به صورت عمدی رد شده است (به دلیل تنظیمات، `--skip` یا از قبل نصب بودن سرویس).
-- **`FAIL` (قرمز):** مرحله با خطا مواجه شده؛ علت خلاصه آن در بخش `[ACTION REQUIRED — FAILED MODULES]` نمایش داده می‌شود و خروجی کامل در فایل `/var/log/ubuntu-coolify-setup-<timestamp>.log` ثبت شده است.
+- **`PASS` (سبز):** مرحله با موفقیت انجام و تایید شده است.
+- **`WARN` (زرد):** مرحله انجام شده اما نیازمند اقدام یا بررسی تکمیلی است (مثلاً یادآوری تغییر پورت SSH سرور `localhost` در Coolify پس از مرحله `010` یا نبود کلید SSH).
+- **`SKIP` (خاکستری):** مرحله به صورت عمدی رد شده است (تنظیمات، `--skip` یا نصب‌بودن قبلی).
+- **`FAIL` (قرمز):** مرحله با خطا مواجه شده؛ علت خطا در بخش `[ACTION REQUIRED — FAILED MODULES]` نوشته شده و لاگ کامل در `/var/log/ubuntu-coolify-setup-<timestamp>.log` ذخیره شده است.
 
 ---
 
-## ۶. اقدامات ضروری پس از تغییر پورت SSH (بسیار مهم)
+## گام ۷: تست لاگین فقط با کلید و اطمینان از بسته شدن پسورد (پیش از بستن ترمینال فعلی!)
 
-اگر `NEW_SSH_PORT` را به پورتی غیر از `CURRENT_SSH_PORT` تغییر داده‌اید:
+**ترمینال فعلی را نبندید!** یک **ترمینال جدید** روی سیستم شخصی خودتان باز کنید و هر دو تست زیر را انجام دهید:
 
-۱. **ترمینال فعلی خود را نبندید** (ارتباط فعلی شما همچنان برقرار است).
-۲. یک **ترمینال جدید** باز کنید و اتصال با پورت جدید را تست کنید:
-   ```bash
-   ssh -p 2222 deploy@<SERVER_IP>
-   ```
-۳. داشبورد Coolify را در آدرس `http://<SERVER_IP>:8000` باز کرده و حساب ادمین اولیه را بسازید.
-۴. پورت جدید SSH را به خود Coolify معرفی کنید:
-   - وارد **Servers** -> **localhost** -> تب **General** شوید.
-   - مقدار **SSH Port** را از `22` به `2222` (همان `NEW_SSH_PORT`) تغییر دهید.
-   - روی **Save** و سپس **Validate Server** کلیک کنید.
-۵. پس از تنظیم دامنه HTTPS برای پنل Coolify (مثلاً `https://coolify.yourdomain.com`) و اطمینان از باز شدن روی پورت `443`، اسکریپت قفل‌گذاری نهایی را اجرا کنید:
+### ۷.۱ تست موفقیت‌آمیز لاگین با SSH Key روی پورت جدید
+
+```bash
+ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@<SERVER_IP>
+```
+
+### ۷.۲ تست رد شدن لاگین با پسورد
+
+```bash
+ssh -o PubkeyAuthentication=no -p 2222 deploy@<SERVER_IP>
+```
+
+خروجی مورد انتظار: `Permission denied (publickey).`
+
+### ۷.۳ اختیاری: ساخت میان‌بر دائمی در `~/.ssh/config` سیستم شخصی
+
+این بلوک را در فایل `~/.ssh/config` سیستم خودتان ذخیره کنید تا همیشه فقط با `ssh coolify-prod` متصل شوید:
+
+```text
+Host coolify-prod
+    HostName <SERVER_IP>
+    Port 2222
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+---
+
+## گام ۸: تنظیم اولیه Coolify و هماهنگی پورت SSH سرور `localhost` (حیاتی)
+
+۱. آدرس `http://<SERVER_IP>:8000` را در مرورگر باز کنید و حساب ادمین Coolify را بسازید.
+۲. در پنل Coolify وارد مسیر **Servers** -> **localhost** -> **General** شوید.
+۳. مقدار **SSH Port** را از `22` به `2222` (همان `NEW_SSH_PORT`) تغییر دهید.
+۴. روی **Save** کلیک کنید و سپس **Validate Server** را بزنید تا اتصال داخلی Coolify روی پورت جدید تایید شود.
+
+---
+
+## گام ۹: قفل‌گذاری نهایی فایروال پس از اتصال دامنه HTTPS
+
+۱. رکورد `A` دامنه خود (مثلاً `coolify.yourdomain.com`) را به `<SERVER_IP>` متصل کرده و در Coolify بخش **Settings -> Instance's Domain** آدرس `https://coolify.yourdomain.com` را ثبت کنید.
+۲. مطمئن شوید پنل Coolify از طریق HTTPS روی پورت `443` به‌درستی باز می‌شود.
+۳. اسکریپت قفل‌گذاری را اجرا کنید تا پورت‌های مستقیم `8000`، `6001`، `6002` و پورت قدیم SSH (`22/tcp`) بسته شوند:
    ```bash
    sudo bash scripts/012_lockdown_after_domain.sh --close-old-ssh
    ```
-   این دستور پورت‌های مستقیم `8000`، `6001`، `6002` و پورت قدیم SSH `22/tcp` را در UFW می‌بندد تا فقط `<NEW_SSH_PORT>`، `80` و `443` باز بمانند.
+   از این پس فقط پورت‌های `<NEW_SSH_PORT>`، `80` و `443` روی سرور باز خواهند بود.
 
 ---
 
-## ۷. تغییر مجدد پورت SSH در آینده (اجرای مستقل)
-
-در هر زمان می‌توانید فقط اسکریپت تغییر پورت را به تنهایی اجرا کنید:
+## تغییر مجدد پورت SSH در آینده (اجرای مستقل)
 
 ```bash
 sudo CURRENT_SSH_PORT=2222 NEW_SSH_PORT=2525 bash scripts/010_change_ssh_port.sh
@@ -140,9 +208,7 @@ sudo CURRENT_SSH_PORT=2222 NEW_SSH_PORT=2525 bash scripts/010_change_ssh_port.sh
 
 ---
 
-## ۸. اجرای تست‌های اعتبارسنجی محلی (روی ویندوز/لینوکس/مک)
-
-پیش از انتقال به سرور می‌توانید تست‌های خودکار ساختار، LF بودن خطوط، محافظ‌های امنیتی و `--dry-run` را اجرا کنید:
+## اجرای تست‌های اعتبارسنجی محلی پیش از ارسال به سرور
 
 ```bat
 cmd /c py -3.12 -m unittest discover -s tests -v
