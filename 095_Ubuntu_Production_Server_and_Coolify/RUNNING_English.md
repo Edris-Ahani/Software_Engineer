@@ -186,15 +186,27 @@ Host coolify-prod
 
 ---
 
-## Step 9: Post-Domain Firewall Lockdown (After Attaching HTTPS Domain)
+## Step 9: Connecting a Custom Domain via CDN (Cloudflare / ArvanCloud) & Post-Domain Lockdown
 
-1. Point your domain DNS `A` record (e.g., `coolify.yourdomain.com`) to `<SERVER_IP>` and configure it in Coolify **Settings -> Instance's Domain** (`https://coolify.yourdomain.com`).
-2. Confirm Coolify loads cleanly over HTTPS (port `443`).
-3. Run the lockdown script to close direct-IP ports `8000`, `6001`, `6002` AND close old SSH port `22/tcp`:
+To run Coolify cleanly behind HTTPS (`443`) and a CDN without hitting redirect loops or broken live logs, follow this exact order:
+
+1. **Create DNS Record in DNS-Only Mode First:**
+   - Point an `A` record (e.g., `coolify.yourdomain.com -> <SERVER_IP>`) with the CDN proxy **OFF (DNS-Only / gray cloud)** initially so Coolify's reverse proxy (Traefik) can complete the Let's Encrypt HTTP-01 challenge cleanly on ports `80/443`.
+   - *(Optional for deployed apps: also create a wildcard `A` record such as `*.yourdomain.com -> <SERVER_IP>` so apps deployed in Coolify automatically get subdomains and HTTPS.)*
+2. **Set the Domain in Coolify:**
+   - In Coolify, go to **Settings -> Instance's Domain** and set `https://coolify.yourdomain.com`.
+   - Verify the dashboard loads cleanly over HTTPS (port `443`) with a valid certificate.
+3. **Enable CDN Proxy & Configure SSL + WebSockets Properly:**
+   - Turn the CDN proxy **ON** for `coolify.yourdomain.com`.
+   - Set CDN **SSL/TLS encryption mode** to **`Full (Strict)`** (NEVER `Flexible`, which causes `ERR_TOO_MANY_REDIRECTS`).
+   - Verify **WebSockets** are enabled in the CDN network settings so Coolify's live build/deploy logs and Web Terminal work smoothly over port `443`.
+4. **Important Rule for SSH Access Behind a CDN:**
+   - CDNs only proxy HTTP/HTTPS web traffic (`80`/`443`), **not SSH**. Always connect to SSH on `<NEW_SSH_PORT>` using either `<SERVER_IP>` directly or a separate **DNS-Only (unproxied)** subdomain such as `ssh.yourdomain.com`.
+5. **Run Final Firewall Lockdown (ONLY after HTTPS works):**
    ```bash
    sudo bash scripts/012_lockdown_after_domain.sh --close-old-ssh
    ```
-   Public inbound traffic is now restricted exclusively to `<NEW_SSH_PORT>`, `80`, and `443`.
+   This closes direct-IP ports `8000`, `6001`, `6002` and removes old SSH port `22/tcp` from UFW, leaving only `<NEW_SSH_PORT>`, `80`, and `443` publicly exposed.
 
 ---
 
