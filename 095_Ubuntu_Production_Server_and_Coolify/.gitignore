@@ -1,0 +1,5 @@
+config/server.env
+__pycache__/
+*.py[cod]
+*.log
+*.bak
