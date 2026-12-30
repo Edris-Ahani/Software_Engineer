@@ -175,6 +175,14 @@ main() {
         run_cmd ufw allow "${NEW_SSH_PORT}/tcp" comment "SSH custom port"
     fi
 
+    # Comment out any uncommented bare `Port ...` lines in main /etc/ssh/sshd_config so
+    # 00-ssh-port.conf is the single source of truth (Port is multi-valued in OpenSSH).
+    if grep -Eq '^[[:space:]]*Port[[:space:]]+' /etc/ssh/sshd_config; then
+        backup_file /etc/ssh/sshd_config
+        sed -i -E 's/^([[:space:]]*Port[[:space:]]+)/# \1/' /etc/ssh/sshd_config
+        log_info "Commented out legacy Port directive(s) in /etc/ssh/sshd_config."
+    fi
+
     # Step 2 (Phase A): Dual-port transition (CURRENT_SSH_PORT + NEW_SSH_PORT).
     log_info "Phase A: Binding SSH to BOTH ${CURRENT_SSH_PORT} and ${NEW_SSH_PORT} for zero-disconnect verification..."
     write_ssh_ports_config "${ssh_mode}" "${CURRENT_SSH_PORT}" "${NEW_SSH_PORT}"

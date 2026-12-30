@@ -298,16 +298,24 @@ reload_ssh_safely() {
     svc="$(detect_ssh_service_name)"
 
     if [[ "${mode}" == "socket" ]]; then
-        log_info "Ubuntu systemd ssh.socket detected; reloading daemon and restarting ssh.socket (existing SSH sessions stay alive)."
+        log_info "Ubuntu systemd ssh.socket detected; refreshing socket and service cleanly (existing SSH sessions stay alive)."
         systemctl daemon-reload
-        systemctl restart ssh.socket
-        # Reload ssh.service too if it is running so daemon-level directives apply.
-        if systemctl is-active --quiet "${svc}.service" 2>/dev/null; then
-            systemctl reload "${svc}.service" 2>/dev/null || true
+        # On Ubuntu 24.04 (Accept=no), an already-running ssh.service holds the old socket FDs.
+        # Stopping the master listener (KillMode=process preserves active SSH user sessions)
+        # before restarting ssh.socket forces systemd to bind the updated ListenStream ports
+        # and hand fresh socket FDs to ssh.service on the next connection.
+        systemctl stop "${svc}.service" 2>/dev/null || true
+        if ! systemctl restart ssh.socket; then
+            log_warn "ssh.socket restart failed; switching cleanly to classic ${svc}.service mode..."
+            systemctl disable --now ssh.socket 2>/dev/null || true
+            rm -f /etc/systemd/system/ssh.socket.d/override.conf
+            systemctl daemon-reload
+            systemctl enable --now "${svc}.service"
+            systemctl restart "${svc}.service"
         fi
     else
-        log_info "Traditional ${svc}.service detected; reloading ${svc} (existing SSH sessions stay alive)."
-        systemctl reload "${svc}" 2>/dev/null || systemctl restart "${svc}"
+        log_info "Traditional ${svc}.service detected; restarting ${svc} (existing SSH sessions stay alive)."
+        systemctl restart "${svc}" 2>/dev/null || systemctl reload "${svc}"
     fi
 }
 
@@ -323,10 +331,8 @@ verify_ssh_port_banner() {
     for attempt in 1 2 3 4 5; do
         if ss -tln 2>/dev/null | grep -Eq "[:.]${port}[[:space:]]"; then
             local banner=""
-            # Read the SSH protocol banner directly over TCP without authentication.
-            if command -v timeout >/dev/null 2>&1; then
-                banner="$(timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/${port} && head -c 16 <&3" 2>/dev/null || true)"
-            fi
+            # Read the first SSH protocol banner line directly over TCP without authentication.
+            banner="$(bash -c "exec 3<>/dev/tcp/127.0.0.1/${port} && IFS= read -r -t 3 -u 3 line && printf '%s' \"\$line\"" 2>/dev/null || true)"
             if [[ "${banner}" == SSH-* ]]; then
                 log_ok "Verified SSH listener and banner on 127.0.0.1:${port} (${banner%%$'\r'*})"
                 return 0
@@ -336,6 +342,12 @@ verify_ssh_port_banner() {
     done
 
     log_error "Port ${port} did not answer with a valid SSH banner on 127.0.0.1:${port}."
+    if [[ -n "${LOG_FILE}" ]]; then
+        {
+            printf "Diagnostic ss -tlnp (ssh/systemd):\n"
+            ss -tlnp 2>/dev/null | grep -E '(sshd|systemd|:'"${port}"')' || true
+        } >> "${LOG_FILE}" 2>&1
+    fi
     return 1
 }
 
