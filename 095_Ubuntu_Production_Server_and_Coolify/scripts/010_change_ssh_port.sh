@@ -58,7 +58,8 @@ write_ssh_ports_config() {
             printf "ListenStream=\n"
             local p
             for p in "${ports[@]}"; do
-                printf "ListenStream=%s\n" "${p}"
+                printf "ListenStream=0.0.0.0:%s\n" "${p}"
+                printf "ListenStream=[::]:%s\n" "${p}"
             done
         } > "${SOCKET_OVERRIDE_FILE}"
     fi
@@ -181,6 +182,20 @@ main() {
         backup_file /etc/ssh/sshd_config
         sed -i -E 's/^([[:space:]]*Port[[:space:]]+)/# \1/' /etc/ssh/sshd_config
         log_info "Commented out legacy Port directive(s) in /etc/ssh/sshd_config."
+    fi
+
+    # On Ubuntu 24.04 LTS, switch cleanly from ssh.socket to classic ssh.service before
+    # cutover so sshd explicitly binds both IPv4 (0.0.0.0) and IPv6 ([::]) without
+    # sshd-socket-generator or BindIPv6Only conflicts. Active SSH sessions stay alive.
+    if [[ "${ssh_mode}" == "socket" ]]; then
+        local svc
+        svc="$(detect_ssh_service_name)"
+        log_info "Transitioning Ubuntu 24.04 ssh.socket -> classic ${svc}.service for reliable IPv4+IPv6 port binding..."
+        systemctl disable --now ssh.socket >> "${LOG_FILE}" 2>&1 || true
+        rm -f "${SOCKET_OVERRIDE_FILE}"
+        systemctl daemon-reload
+        systemctl enable "${svc}.service" >> "${LOG_FILE}" 2>&1 || true
+        ssh_mode="service"
     fi
 
     # Step 2 (Phase A): Dual-port transition (CURRENT_SSH_PORT + NEW_SSH_PORT).
