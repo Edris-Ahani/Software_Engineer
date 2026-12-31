@@ -1,0 +1,14 @@
+# Reference /etc/config/wireless snippet for an Isolated Guest / IoT SSID
+# Attach this wifi-iface block to your existing radio0 (2.4GHz) or radio1 (5GHz)
+# Pair with 'guest' interface in /etc/config/network and 'guest' zone in /etc/config/firewall
+
+config wifi-iface 'guest_wifi'
+	option device 'radio0'
+	option mode 'ap'
+	option network 'guest'
+	option ssid 'Home_Guest_IoT'
+	option encryption 'psk2+ccmp'
+	option key 'REPLACE_WITH_STRONG_PASSPHRASE'
+	# Client-to-client isolation prevents guests/IoT devices from scanning each other
+	option isolate '1'
+	option disabled '0'

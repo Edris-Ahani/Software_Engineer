@@ -1,0 +1,90 @@
+# Reference /etc/config/firewall for OpenWrt fw4 (nftables)
+# Features:
+#  - Direct tun1 device binding in lan zone (prevents netifd IP flush)
+#  - OpenVPN Server input rule on WAN (UDP 1194)
+#  - Optional Guest Wi-Fi / IoT isolation
+#  - Optional per-device VPN Kill-Switch rule
+
+config defaults
+	option syn_flood '1'
+	option input 'REJECT'
+	option output 'ACCEPT'
+	option forward 'REJECT'
+
+config zone
+	option name 'lan'
+	list network 'lan'
+	# Bind OpenVPN server tun1 directly as a device (fw4 best practice)
+	list device 'tun1'
+	option input 'ACCEPT'
+	option output 'ACCEPT'
+	option forward 'ACCEPT'
+
+config zone
+	option name 'wan'
+	list network 'wan'
+	list network 'wan6'
+	list network 'vpnclient'
+	option input 'REJECT'
+	option output 'ACCEPT'
+	option forward 'DROP'
+	option masq '1'
+	option mtu_fix '1'
+
+config forwarding
+	option src 'lan'
+	option dest 'wan'
+
+# Allow incoming OpenVPN Server connections from WAN to the router itself
+config rule
+	option name 'Allow-OpenVPN'
+	option src 'wan'
+	option proto 'udp'
+	option dest_port '1194'
+	option target 'ACCEPT'
+
+# Allow DHCP renewals and Ping on WAN
+config rule
+	option name 'Allow-DHCP-Renew'
+	option src 'wan'
+	option proto 'udp'
+	option dest_port '68'
+	option target 'ACCEPT'
+	option family 'ipv4'
+
+config rule
+	option name 'Allow-Ping'
+	option src 'wan'
+	option proto 'icmp'
+	option icmp_type 'echo-request'
+	option family 'ipv4'
+	option target 'ACCEPT'
+
+# --- OPTIONAL: Isolated Guest / IoT Zone ---
+# config zone
+# 	option name 'guest'
+# 	list network 'guest'
+# 	option input 'REJECT'
+# 	option output 'ACCEPT'
+# 	option forward 'DROP'
+#
+# config forwarding
+# 	option src 'guest'
+# 	option dest 'wan'
+#
+# config rule
+# 	option name 'Allow-Guest-DHCP-DNS'
+# 	option src 'guest'
+# 	option proto 'tcp udp'
+# 	option dest_port '53 67 68'
+# 	option target 'ACCEPT'
+
+# --- OPTIONAL: Per-Device VPN Kill-Switch ---
+# Blocks a sensitive LAN device from leaking via physical WAN if tun0 drops
+# config rule
+# 	option name 'KillSwitch-WorkPC'
+# 	option src 'lan'
+# 	option src_ip '192.168.50.50'
+# 	option dest 'wan'
+# 	option extra '-o wan'
+# 	option target 'REJECT'

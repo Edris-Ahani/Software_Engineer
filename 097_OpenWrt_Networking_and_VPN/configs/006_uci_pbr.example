@@ -1,0 +1,49 @@
+# Reference /etc/config/pbr for OpenWrt (pbr v1.2+ with fw4 nft mode)
+# Manages split-tunneling between direct WAN and OpenVPN Client (tun0)
+
+config pbr 'config'
+	option enabled '1'
+	option verbosity '2'
+	option strict_enforcement '1'
+	option resolver_set 'dnsmasq.nftset'
+	option ipv6_enabled '0'
+	option uplink_interface 'wan'
+	option uplink_ip_rules_priority '30000'
+	option uplink_mark '00010000'
+	option fw_mask '00ff0000'
+	option procd_boot_trigger_delay '5000'
+	option nft_rule_counter '1'
+
+# Rule 1 (ESSENTIAL): Ensure OpenVPN Server UDP 1194 replies always exit via WAN
+config policy
+	option name 'OVPN-Server-Out'
+	option chain 'output'
+	option proto 'udp'
+	option src_port '1194'
+	option interface 'wan'
+	option enabled '1'
+
+# Rule 2 (EXAMPLE - disabled): Bypass VPN for Smart TV or Gaming Console
+config policy
+	option name 'SmartTV-Direct-WAN'
+	option chain 'prerouting'
+	option src_addr '192.168.50.30'
+	option interface 'wan'
+	option enabled '0'
+
+# Rule 3 (EXAMPLE - disabled): Route entire Guest subnet directly via WAN
+config policy
+	option name 'Guest-Direct-WAN'
+	option chain 'prerouting'
+	option src_addr '192.168.60.0/24'
+	option interface 'wan'
+	option enabled '0'
+
+# Rule 4 (EXAMPLE - disabled): Bypass VPN for domestic banking/local domains
+# Requires dnsmasq-full installed for nftset domain resolution
+config policy
+	option name 'Local-Domains-Direct-WAN'
+	option chain 'prerouting'
+	option dest_addr 'shaparak.ir bmi.ir digikala.com'
+	option interface 'wan'
+	option enabled '0'

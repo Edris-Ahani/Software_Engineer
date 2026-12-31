@@ -1,0 +1,15 @@
+# Reference /etc/config/sqm for OpenWrt (Anti-Bufferbloat QoS with CAKE)
+# Prerequisites: luci-app-sqm (installs sqm-scripts and kmod-sched-cake)
+# Tip: Set download and upload to ~85%-90% of measured line bandwidth in kbit/s.
+
+config queue 'eth1'
+	option enabled '1'
+	option interface 'wan'
+	option download '85000'
+	option upload '42000'
+	option qdisc 'cake'
+	option script 'piece_of_cake.qos'
+	option linklayer 'ethernet'
+	option overhead '44'
+	option debug_logging '0'
+	option verbosity '5'

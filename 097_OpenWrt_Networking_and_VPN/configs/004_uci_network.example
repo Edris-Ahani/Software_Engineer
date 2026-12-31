@@ -1,0 +1,53 @@
+# Reference /etc/config/network for OpenWrt (DSA architecture)
+# Includes: LAN, WAN, OpenVPN Client (tun0), and optional Guest network
+# NOTE: Do NOT define an unmanaged interface for tun1 (OpenVPN Server);
+#       bind tun1 directly in /etc/config/firewall so netifd never flushes its IPv4.
+
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	option ipaddr '127.0.0.1'
+	option netmask '255.0.0.0'
+
+config globals 'globals'
+	option packet_steering '1'
+
+config device
+	option name 'br-lan'
+	option type 'bridge'
+	list ports 'lan1'
+	list ports 'lan2'
+	list ports 'lan3'
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto 'static'
+	option ipaddr '192.168.50.1'
+	option netmask '255.255.255.0'
+	option ip6assign '60'
+
+# Option A: DHCP client on WAN (recommended with DHCP reservation on ISP modem)
+config interface 'wan'
+	option device 'wan'
+	option proto 'dhcp'
+
+# Option B (alternative): Static IP on WAN behind ISP modem (192.168.1.1)
+# config interface 'wan'
+# 	option device 'wan'
+# 	option proto 'static'
+# 	option ipaddr '192.168.1.2'
+# 	option netmask '255.255.255.0'
+# 	option gateway '192.168.1.1'
+# 	list dns '1.1.1.1'
+# 	list dns '8.8.8.8'
+
+# OpenVPN Client interface (needed so PBR monitors tun0 as a routing gateway)
+config interface 'vpnclient'
+	option proto 'none'
+	option device 'tun0'
+
+# Optional: Isolated Guest / IoT network (attach a dedicated Guest Wi-Fi SSID to this)
+# config interface 'guest'
+# 	option proto 'static'
+# 	option ipaddr '192.168.60.1'
+# 	option netmask '255.255.255.0'
